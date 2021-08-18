@@ -1105,7 +1105,7 @@ static int map_lookup_elem(union bpf_attr *attr)
 	if (value_size <= sizeof(value_onstack)) {
 		value = value_onstack;
 	} else {
-		value = kmalloc(value_size, GFP_USER | __GFP_NOWARN);
+		value = kvmalloc(value_size, GFP_USER | __GFP_NOWARN);
 		if (!value)
 			goto free_key;
 	}
@@ -1122,7 +1122,7 @@ static int map_lookup_elem(union bpf_attr *attr)
 
 free_value:
 	if (value != value_onstack)
-		kfree(value);
+		kvfree(value);
 free_key:
 	if (key != key_onstack)
 		kfree(key);
@@ -1180,19 +1180,13 @@ static int map_update_elem(union bpf_attr *attr, bpfptr_t uattr)
 		}
 	}
 
-	if (map->map_type == BPF_MAP_TYPE_PERCPU_HASH ||
-	    map->map_type == BPF_MAP_TYPE_LRU_PERCPU_HASH ||
-	    map->map_type == BPF_MAP_TYPE_PERCPU_ARRAY ||
-	    map->map_type == BPF_MAP_TYPE_PERCPU_CGROUP_STORAGE)
-		value_size = round_up(map->value_size, 8) * num_possible_cpus();
-	else
-		value_size = map->value_size;
+	value_size = bpf_map_value_size(map);
 
 	if (value_size <= sizeof(value_onstack)) {
 		value = value_onstack;
 	} else {
 		err = -ENOMEM;
-		value = kmalloc(value_size, GFP_USER | __GFP_NOWARN);
+		value = kvmalloc(value_size, GFP_USER | __GFP_NOWARN);
 		if (!value)
 			goto free_key;
 	}
@@ -1205,7 +1199,7 @@ static int map_update_elem(union bpf_attr *attr, bpfptr_t uattr)
 
 free_value:
 	if (value != value_onstack)
-		kfree(value);
+		kvfree(value);
 free_key:
 	if (key != key_onstack)
 		kfree(key);
@@ -1451,7 +1445,7 @@ int generic_map_update_batch(struct bpf_map *map,
 	if (!key)
 		return -ENOMEM;
 
-	value = kmalloc(value_size, GFP_USER | __GFP_NOWARN);
+	value = kvmalloc(value_size, GFP_USER | __GFP_NOWARN);
 	if (!value) {
 		kfree(key);
 		return -ENOMEM;
@@ -1476,7 +1470,7 @@ int generic_map_update_batch(struct bpf_map *map,
 	if (copy_to_user(&uattr->batch.count, &cp, sizeof(cp)))
 		err = -EFAULT;
 
-	kfree(value);
+	kvfree(value);
 	kfree(key);
 	fdput(f);
 	return err;
@@ -1514,7 +1508,7 @@ int generic_map_lookup_batch(struct bpf_map *map,
 	if (!buf_prevkey)
 		return -ENOMEM;
 
-	buf = kmalloc(map->key_size + value_size, GFP_USER | __GFP_NOWARN);
+	buf = kvmalloc(map->key_size + value_size, GFP_USER | __GFP_NOWARN);
 	if (!buf) {
 		kfree(buf_prevkey);
 		return -ENOMEM;
@@ -1572,7 +1566,7 @@ next_key:
 
 free_buf:
 	kfree(buf_prevkey);
-	kfree(buf);
+	kvfree(buf);
 	return err;
 }
 
@@ -1641,7 +1635,7 @@ static int map_lookup_and_delete_elem(union bpf_attr *attr)
 		value = value_onstack;
 	} else {
 		err = -ENOMEM;
-		value = kmalloc(value_size, GFP_USER | __GFP_NOWARN);
+		value = kvmalloc(value_size, GFP_USER | __GFP_NOWARN);
 		if (!value)
 			goto free_key;
 	}
@@ -1675,7 +1669,7 @@ static int map_lookup_and_delete_elem(union bpf_attr *attr)
 
 free_value:
 	if (value != value_onstack)
-		kfree(value);
+		kvfree(value);
 free_key:
 	if (key != key_onstack)
 		kfree(key);
