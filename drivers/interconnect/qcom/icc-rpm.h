@@ -33,10 +33,16 @@ enum qcom_icc_rpm_mas_field_type {
 	RPM_MASTER_FIELD_BW_T2 = 0x32747762,
 };
 
-enum qcom_icc_rpm_context {
-	RPM_SLEEP_CXT,
-	RPM_ACTIVE_CXT,
-	RPM_NUM_CXT
+/**
+ * struct rpm_clk_resource - RPM bus clock resource
+ * @resource_type: RPM resource type of the clock resource
+ * @clock_id: index of the clock resource of a specific resource type
+ * @branch: whether the resource represents a branch clock
+ */
+struct rpm_clk_resource {
+	u32 resource_type;
+	u32 clock_id;
+	bool branch;
 };
 
 /**
@@ -106,9 +112,31 @@ struct qcom_icc_desc {
 	size_t num_nodes;
 };
 
-int qcom_icc_rpm_aggregate(struct icc_node *node, u32 tag, u32 avg_bw,
-				u32 peak_bw, u32 *agg_avg, u32 *agg_peak);
-int qcom_icc_rpm_set(struct icc_node *src, struct icc_node *dst);
-void qcom_icc_rpm_pre_aggregate(struct icc_node *node);
-int qcom_icc_get_bw_stub(struct icc_node *node, u32 *avg, u32 *peak);
+/* Valid for all bus types */
+enum qos_mode {
+	NOC_QOS_MODE_INVALID = 0,
+	NOC_QOS_MODE_FIXED,
+	NOC_QOS_MODE_BYPASS,
+};
+
+extern const struct rpm_clk_resource aggre1_clk;
+extern const struct rpm_clk_resource aggre2_clk;
+extern const struct rpm_clk_resource bimc_clk;
+extern const struct rpm_clk_resource bus_0_clk;
+extern const struct rpm_clk_resource bus_1_clk;
+extern const struct rpm_clk_resource bus_2_clk;
+extern const struct rpm_clk_resource mmaxi_0_clk;
+extern const struct rpm_clk_resource mmaxi_1_clk;
+extern const struct rpm_clk_resource qup_clk;
+
+extern const struct rpm_clk_resource aggre1_branch_clk;
+extern const struct rpm_clk_resource aggre2_branch_clk;
+
+int qnoc_probe(struct platform_device *pdev);
+int qnoc_remove(struct platform_device *pdev);
+
+bool qcom_icc_rpm_smd_available(void);
+int qcom_icc_rpm_smd_send(int ctx, int rsc_type, int id, u64 val);
+int qcom_icc_rpm_set_bus_rate(const struct rpm_clk_resource *clk, int ctx, u32 rate);
+
 #endif

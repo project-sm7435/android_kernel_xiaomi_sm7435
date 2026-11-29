@@ -65,22 +65,8 @@ struct qcom_scm_res {
 	u64 result[MAX_QCOM_SCM_RETS];
 };
 
-enum qcom_scm_call_type {
-	QCOM_SCM_CALL_NORMAL,
-	QCOM_SCM_CALL_ATOMIC,
-	QCOM_SCM_CALL_NORETRY,
-};
-
-enum qcom_scm_wq_feature {
-	QCOM_SCM_SINGLE_SMC_ALLOW,
-	QCOM_SCM_MULTI_SMC_WHITE_LIST_ALLOW, /* Release global lock for certain allowed SMC calls */
-};
-
-struct qcom_scm;
-extern struct completion *qcom_scm_lookup_wq(struct qcom_scm *scm, u32 wq_ctx);
-extern void scm_waitq_flag_handler(struct completion *wq, u32 flags);
-extern int scm_get_wq_ctx(u32 *wq_ctx, u32 *flags, u32 *more_pending, bool multi_smc);
-extern bool qcom_scm_multi_call_allow(struct device *dev, bool multicall_allowed);
+int qcom_scm_wait_for_wq_completion(struct device *dev, u32 wq_ctx);
+int scm_get_wq_ctx(u32 *wq_ctx, u32 *flags, u32 *more_pending);
 
 #define SCM_SMC_FNID(s, c)	((((s) & 0xFF) << 8) | ((c) & 0xFF))
 extern int __scm_smc_call(struct device *dev, const struct qcom_scm_desc *desc,

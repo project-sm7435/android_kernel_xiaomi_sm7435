@@ -2054,25 +2054,29 @@ static int ufs_qcom_suspend(struct ufs_hba *hba, enum ufs_pm_op pm_op,
 	enum ufs_notify_change_status status)
 {
 	struct ufs_qcom_host *host = ufshcd_get_variant(hba);
-	int err = 0;
 
 	if (status == PRE_CHANGE)
 		return 0;
 
-	/*
-	 * If UniPro link is not active or OFF, PHY ref_clk, main PHY analog
-	 * power rail and low noise analog power rail for PLL can be
-	 * switched off.
-	 */
-	if (!ufs_qcom_is_link_active(hba)) {
+	if (!ufs_qcom_is_link_active(hba))
 		ufs_qcom_disable_lane_clks(host);
-		if (host->vddp_ref_clk && ufs_qcom_is_link_off(hba))
-			err = ufs_qcom_disable_vreg(hba->dev,
-					host->vddp_ref_clk);
-		if (host->parent_vreg && !hba->auto_bkops_enabled)
-			ufs_qcom_disable_vreg(hba->dev, host->parent_vreg);
-		if (!err)
-			err = ufs_qcom_unvote_qos_all(hba);
+
+
+	/* reset the connected UFS device during power down */
+	if (ufs_qcom_is_link_off(hba) && host->device_reset) {
+		ufs_qcom_device_reset_ctrl(hba, true);
+		/*
+		 * After sending the SSU command, asserting the rst_n
+		 * line causes the device firmware to wake up and
+		 * execute its reset routine.
+		 *
+		 * During this process, the device may draw current
+		 * beyond the permissible limit for low-power mode (LPM).
+		 * A 10ms delay, based on experimental observations,
+		 * allows the UFS device to complete its hardware reset
+		 * before transitioning the power rail to LPM.
+		 */
+		usleep_range(10000, 11000);
 	}
 
 	if (!err && ufs_qcom_is_link_off(hba) && host->device_reset)
@@ -2100,38 +2104,9 @@ static int ufs_qcom_resume(struct ufs_hba *hba, enum ufs_pm_op pm_op)
 	struct ufs_qcom_host *host = ufshcd_get_variant(hba);
 	int err;
 
-	if (host->vddp_ref_clk && (hba->rpm_lvl > UFS_PM_LVL_3 ||
-				   hba->spm_lvl > UFS_PM_LVL_3))
-		ufs_qcom_enable_vreg(hba->dev,
-				      host->vddp_ref_clk);
-
-	if (host->parent_vreg)
-		ufs_qcom_enable_vreg(hba->dev, host->parent_vreg);
-
-	ufs_qcom_ice_resume(host);
 	err = ufs_qcom_enable_lane_clks(host);
 	if (err)
 		return err;
-
-	ufs_qcom_log_str(host, "$,%d,%d,%d,%d,%d,%d\n",
-			pm_op, hba->rpm_lvl, hba->spm_lvl, hba->uic_link_state,
-			hba->curr_dev_pwr_mode, err);
-	if (host->dbg_en)
-		trace_ufs_qcom_resume(dev_name(hba->dev), pm_op, hba->rpm_lvl, hba->spm_lvl,
-				hba->uic_link_state, hba->curr_dev_pwr_mode, err);
-	return 0;
-}
-
-static int ufs_qcom_icc_set_bw(struct ufs_qcom_host *host, u32 mem_bw, u32 cfg_bw)
-{
-	struct device *dev = host->hba->dev;
-	int ret;
-
-	ret = icc_set_bw(host->icc_ddr, mem_bw, 0);
-	if (ret < 0) {
-		dev_err(dev, "failed to set bandwidth request: %d\n", ret);
-		return ret;
-	}
 
 	ret = icc_set_bw(host->icc_cpu, 0, cfg_bw);
 	if (ret < 0) {
@@ -2730,15 +2705,20 @@ static void ufs_qcom_wait_for_cq_hp_update(struct ufs_hba *hba)
  * @on: If true, enable clocks else disable them.
  * @status: PRE_CHANGE or POST_CHANGE notify
  *
+ * There are certain clocks which comes from the PHY so it needs
+ * to be managed together along with controller clocks which also
+ * provides a better power saving. Hence keep phy_power_off/on calls
+ * in ufs_qcom_setup_clocks, so that PHY's regulators & clks can be
+ * turned on/off along with UFS's clocks.
+ *
  * Return: 0 on success, non-zero on failure.
  */
 static int ufs_qcom_setup_clocks(struct ufs_hba *hba, bool on,
 				 enum ufs_notify_change_status status)
 {
 	struct ufs_qcom_host *host = ufshcd_get_variant(hba);
-	int err = 0;
-	struct phy *phy;
-	u32 mode;
+	struct phy *phy = host->generic_phy;
+	int err;
 
 	/*
 	 * In case ufs_qcom_init() is not yet done, simply ignore.
@@ -2797,33 +2777,23 @@ static int ufs_qcom_setup_clocks(struct ufs_hba *hba, bool on,
 				clk_disable_unprepare(host->ref_clki->clk);
 				host->ref_clki->enabled = on;
 			}
+
+			err = phy_power_off(phy);
+			if (err) {
+				dev_err(hba->dev, "phy power off failed, ret=%d\n", err);
+				return err;
+			}
 		}
 		break;
 	case POST_CHANGE:
-		if (!on) {
-			if ((ufs_qcom_is_link_hibern8(hba)) || (ufs_qcom_is_link_off(hba))) {
-				ufs_qcom_phy_set_src_clk_h8_enter(phy);
-				/*
-				 * As XO is set to the source of lane clocks, hence
-				 * disable lane clocks to unvote on XO and allow XO shutdown
-				 */
-				ufs_qcom_disable_lane_clks(host);
-			}
-
-			ufs_qcom_icc_set_bw(host, ufs_qcom_bw_table[MODE_MIN][0][0].mem_bw,
-				ufs_qcom_bw_table[MODE_MIN][0][0].cfg_bw);
-
-			err = ufs_qcom_unvote_qos_all(hba);
-			cancel_dwork_unvote_cpufreq(hba);
-			idle_start = ktime_get();
-		} else {
-			err = ufs_qcom_phy_power_on(hba);
+		if (on) {
+			err = phy_power_on(phy);
 			if (err) {
-				dev_err(hba->dev, "%s: phy power on failed, ret = %d\n",
-						 __func__, err);
+				dev_err(hba->dev, "phy power on failed, ret = %d\n", err);
 				return err;
 			}
 
+			/* enable the device ref clock for HS mode*/
 			if (ufshcd_is_hs_mode(&hba->pwr_info))
 				ufs_qcom_dev_ref_clk_ctrl(host, true);
 

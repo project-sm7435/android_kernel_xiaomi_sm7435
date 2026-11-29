@@ -2532,18 +2532,17 @@ static int qcom_scm_query_wq_queue_info(struct qcom_scm *scm)
 
 	return ret;
 }
-
-bool qcom_scm_multi_call_allow(struct device *dev, bool multicall_allowed)
+int qcom_scm_wait_for_wq_completion(struct device *dev, u32 wq_ctx)
 {
-	struct qcom_scm *scm;
+	struct qcom_scm *scm = dev_get_drvdata(dev);
+	int ret;
 
 	scm = dev_get_drvdata(dev);
 	if (multicall_allowed &&
 		scm->waitq.wq_feature == QCOM_SCM_MULTI_SMC_WHITE_LIST_ALLOW)
 		return true;
 
-	return false;
-};
+	wait_for_completion(&scm->waitq_comp);
 
 struct completion *qcom_scm_lookup_wq(struct qcom_scm *scm, u32 wq_ctx)
 {
@@ -2556,11 +2555,7 @@ struct completion *qcom_scm_lookup_wq(struct qcom_scm *scm, u32 wq_ctx)
 	if (wq)
 		goto out;
 
-	wq = devm_kzalloc(scm->dev, sizeof(*wq), GFP_ATOMIC);
-	if (!wq) {
-		wq = ERR_PTR(-ENOMEM);
-		goto out;
-	}
+	complete(&scm->waitq_comp);
 
 	init_completion(wq);
 
@@ -2741,6 +2736,7 @@ static int qcom_scm_probe(struct platform_device *pdev)
 		return -ENOMEM;
 
 	scm->dev = &pdev->dev;
+	platform_set_drvdata(pdev, scm);
 	ret = qcom_scm_find_dload_address(&pdev->dev, &scm->dload_mode_addr);
 	if (ret < 0)
 		return ret;

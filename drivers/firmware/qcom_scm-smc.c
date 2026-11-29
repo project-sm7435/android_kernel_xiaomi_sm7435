@@ -138,8 +138,9 @@ static int scm_smc_do_quirk(struct device *dev, struct arm_smccc_args *smc,
 			smc_call_ctx = res->a2;
 			flags = res->a3;
 
-			if (!dev)
-				return -EPROBE_DEFER;
+			ret = qcom_scm_wait_for_wq_completion(dev, wq_ctx);
+			if (ret)
+				return ret;
 
 			qscm = dev_get_drvdata(dev);
 			wq = qcom_scm_lookup_wq(qscm, wq_ctx);

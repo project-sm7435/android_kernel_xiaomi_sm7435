@@ -1677,17 +1677,30 @@ static int rpmh_rsc_pd_callback(struct notifier_block *nfb,
 	return NOTIFY_OK;
 }
 
+static void rpmh_rsc_pd_detach(void *data)
+{
+	dev_pm_genpd_remove_notifier(data);
+}
+
 static int rpmh_rsc_pd_attach(struct rsc_drv *drv, struct device *dev)
 {
 	int ret;
 
-	pm_runtime_enable(dev);
+	ret = devm_pm_runtime_enable(dev);
+	if (ret)
+		return ret;
+
 	drv->genpd_nb.notifier_call = rpmh_rsc_pd_callback;
 	ret = dev_pm_genpd_add_notifier(dev, &drv->genpd_nb);
 	if (ret)
-		pm_runtime_disable(dev);
+		return ret;
 
-	return ret;
+	return devm_add_action_or_reset(dev, rpmh_rsc_pd_detach, dev);
+}
+
+static void rpmh_rsc_cpu_pm_unregister(void *data)
+{
+	cpu_pm_unregister_notifier(data);
 }
 
 static int rpmh_probe_tcs_config(struct rsc_drv *drv)
@@ -1854,17 +1867,16 @@ static int rpmh_rsc_probe(struct platform_device *pdev)
 		} else if (solver_config) {
 			drv[i].client.flags = SOLVER_PRESENT;
 		} else {
-		/*
-		 * The requets for HW channel TCSes has to be either
-		 * RPMH_SLEEP_STATE or RPMH_WAKE_ONLY_STATE.
-		 *
-		 * Assume 'solver' state which does nothing but to disallow
-		 * RPMH_ACTIVE_ONLY_STATE requests.
-		 */
-			drv[i].client.flags = SOLVER_PRESENT | HW_CHANNEL_PRESENT;
-			drv[i].client.in_solver_mode = true;
-			drv[i].in_solver_mode = true;
-			drv[i].regs = rpmh_rsc_reg_offset_ver_3_0_hw_channel;
+			drv->rsc_pm.notifier_call = rpmh_rsc_cpu_pm_callback;
+			ret = cpu_pm_register_notifier(&drv->rsc_pm);
+			if (ret)
+				return ret;
+
+			ret = devm_add_action_or_reset(&pdev->dev,
+						       rpmh_rsc_cpu_pm_unregister,
+						       &drv->rsc_pm);
+			if (ret)
+				return ret;
 		}
 
 		init_waitqueue_head(&drv[i].tcs_wait);
@@ -1906,6 +1918,13 @@ static int rpmh_rsc_probe(struct platform_device *pdev)
 	INIT_LIST_HEAD(&rsc_top->list);
 	list_add_tail(&rsc_top->list, &rpmh_rsc_dev_list);
 	dev_set_drvdata(&pdev->dev, rsc_top);
+
+	spin_lock_init(&drv->client.cache_lock);
+	INIT_LIST_HEAD(&drv->client.cache);
+	INIT_LIST_HEAD(&drv->client.batch_cache);
+
+	dev_set_drvdata(&pdev->dev, drv);
+	drv->dev = &pdev->dev;
 
 	return devm_of_platform_populate(&pdev->dev);
 }
