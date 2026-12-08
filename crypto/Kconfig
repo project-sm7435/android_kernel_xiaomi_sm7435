@@ -1835,6 +1835,15 @@ config CRYPTO_LZ4K_OPLUS
 	help
 	  OPLUS 4KB-page tuned LZ4K compression algorithm for ZRAM.
 
+config CRYPTO_LZ4K
+        tristate "LZ4K compression algorithm"
+        select CRYPTO_ALGAPI
+        select CRYPTO_ACOMP2
+        select LZ4K_COMPRESS
+        select LZ4K_DECOMPRESS
+        help
+          Huawei LZ4K compression algorithm for ZRAM.
+
 config CRYPTO_LZ4HC
 	tristate "LZ4HC compression algorithm"
 	select CRYPTO_ALGAPI
