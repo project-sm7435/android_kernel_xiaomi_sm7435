@@ -316,8 +316,14 @@ config LZ4_DECOMPRESS
 config LZ4KD_DECOMPRESS
 	tristate
 
+config LZ4K_OPLUS_COMPRESS
+	tristate
+
 config ZSTD_COMMON
 	select XXHASH
+	tristate
+
+config LZ4K_OPLUS_DECOMPRESS
 	tristate
 
 config ZSTD_COMPRESS
