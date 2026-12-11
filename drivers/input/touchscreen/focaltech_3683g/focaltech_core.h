@@ -273,6 +273,7 @@ struct fts_ts_data {
 
 	bool pocket_mode;
 	bool game_mode;
+	bool super_res_disable;
 	int edgepalm_value;
 	int fwdbg_value;
 	bool lcd_status;

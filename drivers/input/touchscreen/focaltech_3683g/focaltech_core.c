@@ -1040,6 +1040,13 @@ static int fts_input_report_touch_pv2(struct fts_ts_data *ts_data,
 		events[i].x = events[i].x * super_resolution_factor / FTS_HI_RES_X_MAX;
 		events[i].y = events[i].y * super_resolution_factor / FTS_HI_RES_X_MAX;
 #endif
+		if (ts_data->super_res_disable) {
+			int factor = FTS_TOUCH_HIRES_EN ? FTS_TOUCH_HIRES_X : super_resolution_factor;
+			if (factor > 1) {
+				events[i].x = (events[i].x / factor) * factor;
+				events[i].y = (events[i].y / factor) * factor;
+			}
+		}
 		events[i].area = touch_buf[FTS_TOUCH_OFF_AREA + base];
 		events[i].minor = touch_buf[FTS_TOUCH_OFF_MINOR + base];
 		events[i].p = 0x3F;

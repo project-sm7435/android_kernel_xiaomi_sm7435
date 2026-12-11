@@ -666,6 +666,37 @@ static int fts_game_mode_open(struct inode *inode, struct file *file)
 	return single_open(file, fts_game_mode_show, NULL);
 }
 
+static int fts_super_res_show(struct seq_file *s, void *unused)
+{
+	struct fts_ts_data *ts_data = fts_data;
+
+	seq_printf(s, "%d\n", ts_data->super_res_disable ? 0 : 1);
+	return 0;
+}
+
+static ssize_t fts_super_res_store(struct file *filp, const char __user *ubuf,
+				   size_t count, loff_t *ppos)
+{
+	char buf[20];
+	struct fts_ts_data *ts_data = fts_data;
+
+	memset(buf, 0x00, sizeof(buf));
+	if (copy_from_user(&buf, ubuf, min_t(size_t, sizeof(buf) - 1, count)))
+		return -EFAULT;
+
+	if (FTS_SYSFS_ECHO_ON(buf))
+		ts_data->super_res_disable = false;
+	else if (FTS_SYSFS_ECHO_OFF(buf))
+		ts_data->super_res_disable = true;
+
+	return count;
+}
+
+static int fts_super_res_open(struct inode *inode, struct file *file)
+{
+	return single_open(file, fts_super_res_show, NULL);
+}
+
 static int fts_gesture_point_open(struct inode *inode, struct file *file)
 {
 	return single_open(file, fts_gesture_point_show, NULL);
@@ -905,6 +936,14 @@ static const struct proc_ops fts_edge_mode_fops = {
 static const struct proc_ops fts_game_mode_fops = {
 	.proc_open = fts_game_mode_open,
 	.proc_write = fts_game_mode_store,
+	.proc_read = seq_read,
+	.proc_lseek = seq_lseek,
+	.proc_release = single_release,
+};
+
+static const struct proc_ops fts_super_res_fops = {
+	.proc_open = fts_super_res_open,
+	.proc_write = fts_super_res_store,
 	.proc_read = seq_read,
 	.proc_lseek = seq_lseek,
 	.proc_release = single_release,
@@ -1803,6 +1842,8 @@ int fts_procfs_init(void)
 				 &fts_gesture_point_fops, NULL);
 		proc_create_data("game_mode", 0664, proc_touchpanel,
 				 &fts_game_mode_fops, NULL);
+	proc_create_data("super_resolution", 0664, proc_touchpanel,
+			 &fts_super_res_fops, NULL);
 		proc_create_data("edge_mode", 0664, proc_touchpanel,
 				 &fts_edge_mode_fops, NULL);
 		proc_create_data("pocket_mode", 0664, proc_touchpanel,
