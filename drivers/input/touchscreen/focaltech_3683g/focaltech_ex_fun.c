@@ -591,6 +591,9 @@ static ssize_t fts_edge_mode_store(struct file *filp, const char __user *ubuf,
 	ret = fts_write_reg(FTS_REG_EDGE_MODE_EN, temp);
 	if (ret < 0) {
 		FTS_ERROR("MODE_EDGE switch to %d fail\n", ret);
+	} else {
+		ts_data->edgepalm_mode = (temp != 0) ? ENABLE : DISABLE;
+		ts_data->edgepalm_value = temp;
 	}
 	mutex_unlock(&ts_data->input_dev->mutex);
 
@@ -605,13 +608,16 @@ static int fts_edge_mode_open(struct inode *inode, struct file *file)
 static int fts_game_mode_show(struct seq_file *s, void *unused)
 {
 	u8 val = 0;
+	u8 rate = 0;
 	struct fts_ts_data *ts_data = fts_data;
 
 	mutex_lock(&ts_data->input_dev->mutex);
 	fts_read_reg(FTS_REG_GAME_MODE_EN, &val);
+	fts_read_reg(FTS_REG_REPORT_RATE, &rate);
 
 	seq_printf(s, "Game Mode:%s\n", ts_data->game_mode ? "On" : "Off");
 	seq_printf(s, "Reg(0x99)=%d\n", val);
+	seq_printf(s, "Reg(0x88)=0x%02X\n", rate);
 	mutex_unlock(&ts_data->input_dev->mutex);
 
 	return 0;
@@ -635,6 +641,9 @@ static ssize_t fts_game_mode_store(struct file *filp, const char __user *ubuf,
 		if (ret < 0) {
 			FTS_ERROR("MODE_GAME switch to %d fail", ret);
 		}
+		ret = fts_write_reg(FTS_REG_REPORT_RATE, FTS_REPORT_RATE_BOOST);
+		if (ret < 0)
+			FTS_ERROR("REPORT_RATE boost fail: %d", ret);
 		ts_data->game_mode = ENABLE;
 	} else if (FTS_SYSFS_ECHO_OFF(buf)) {
 		FTS_DEBUG("disable game_mode");
@@ -642,6 +651,9 @@ static ssize_t fts_game_mode_store(struct file *filp, const char __user *ubuf,
 		if (ret < 0) {
 			FTS_ERROR("MODE_GAME switch to %d fail", ret);
 		}
+		ret = fts_write_reg(FTS_REG_REPORT_RATE, FTS_REPORT_RATE_DEFAULT);
+		if (ret < 0)
+			FTS_ERROR("REPORT_RATE default fail: %d", ret);
 		ts_data->game_mode = DISABLE;
 	}
 	mutex_unlock(&ts_data->input_dev->mutex);

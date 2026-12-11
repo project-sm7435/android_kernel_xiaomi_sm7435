@@ -2412,6 +2412,8 @@ static int fts_get_mode_value(void *private, enum touch_mode mode)
         return (fts_data->gesture_status & GESTURE_SINGLETAP_EN) ? 1 : 0;
     case TOUCH_MODE_FOD_PRESS_GESTURE:
         return (fts_data->gesture_status & GESTURE_FOD_EN) ? 1 : 0;
+    case TOUCH_MODE_REPORT_RATE:
+        return fts_data->game_mode ? 1 : 0;
     default:
         return -EINVAL;
     }
@@ -2432,6 +2434,19 @@ static int fts_set_cur_value(void *private, enum touch_mode mode, int value)
 	case TOUCH_MODE_FOD_PRESS_GESTURE:
 		fts_update_gesture_state(fts_data, GESTURE_FOD, value != 0 ? true : false);
 		break;
+        case TOUCH_MODE_REPORT_RATE:
+                mutex_lock(&fts_data->input_dev->mutex);
+                if (value) {
+                        fts_write_reg(FTS_REG_GAME_MODE_EN, ENABLE);
+                        fts_write_reg(FTS_REG_REPORT_RATE, FTS_REPORT_RATE_BOOST);
+                        fts_data->game_mode = ENABLE;
+                } else {
+                        fts_write_reg(FTS_REG_GAME_MODE_EN, DISABLE);
+                        fts_write_reg(FTS_REG_REPORT_RATE, FTS_REPORT_RATE_DEFAULT);
+                        fts_data->game_mode = DISABLE;
+                }
+                mutex_unlock(&fts_data->input_dev->mutex);
+                break;
 	default:
 		FTS_ERROR("handler got mode %d with value %d, not implemented",
 			 mode, value);
