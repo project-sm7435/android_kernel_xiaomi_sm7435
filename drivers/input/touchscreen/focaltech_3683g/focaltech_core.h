@@ -287,6 +287,7 @@ struct fts_ts_data {
 	u8 *touch_buf;
 	int touch_event_num;
 	int touch_points;
+	u64 last_report_ns;
 	int key_state;
 	int ta_flag;
 	u32 ta_size;

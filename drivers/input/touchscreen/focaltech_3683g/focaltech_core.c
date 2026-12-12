@@ -686,6 +686,26 @@ static int fts_input_report_b(struct fts_ts_data *ts_data,
 	u32 max_touch_num = ts_data->pdata->max_touch_number;
 	bool touch_event_coordinate = false;
 	struct input_dev *input_dev = ts_data->input_dev;
+	u64 now_ns = ktime_get_ns();
+
+	if (!ts_data->game_mode && ts_data->touch_points &&
+		ts_data->touch_event_num > 0) {
+		bool pure_move = true;
+		int cur_mask = 0;
+
+		for (i = 0; i < ts_data->touch_event_num; i++) {
+			if (!EVENT_DOWN(events[i].flag) ||
+				events[i].flag == FTS_TOUCH_DOWN) {
+				pure_move = false;
+				break;
+			}
+			cur_mask |= (1 << events[i].id);
+		}
+
+		if (pure_move && cur_mask == ts_data->touch_points &&
+			(now_ns - ts_data->last_report_ns) < 3850000ULL)
+			return 0;
+	}
 
 	for (i = 0; i < ts_data->touch_event_num; i++) {
 		if (fts_input_report_key(ts_data, &events[i]) == 0) {
@@ -755,6 +775,7 @@ static int fts_input_report_b(struct fts_ts_data *ts_data,
 	}
 
 	ts_data->touch_points = touch_down_point_cur;
+	ts_data->last_report_ns = touch_down_point_cur ? now_ns : 0;
 	input_sync(input_dev);
 	return 0;
 }
