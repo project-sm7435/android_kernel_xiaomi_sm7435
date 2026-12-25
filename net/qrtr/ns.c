@@ -29,10 +29,17 @@ static struct {
 	struct socket *sock;
 	struct sockaddr_qrtr bcast_sq;
 	struct list_head lookups;
+<<<<<<< HEAD
 	u32 lookup_count;
 	struct kthread_worker kworker;
 	struct kthread_work work;
 	struct task_struct *task;
+=======
+	struct kthread_worker kworker;
+	struct kthread_work work;
+	struct task_struct *task;
+	u32 lookup_count;
+>>>>>>> ef696731ed90749cd26033ad683217d72a60dc0c
 	void (*saved_data_ready)(struct sock *sk);
 	int local_node;
 } qrtr_ns;
